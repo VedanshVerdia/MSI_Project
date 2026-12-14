@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+*.aux
+*.out
+*.log
+*.toc
+*.nav
+*.snm
+*.synctex.gz
+experiments/
+data/raw/
+data/processed/
+demo/*.html
+report/
+verification/
