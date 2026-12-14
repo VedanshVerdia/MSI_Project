@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MSI Solar • Virtual sensor experiment</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#112b47;--blue:#1555b0;--yellow:#ffad43;--gray:#566d85}
+body{margin:0;color:var(--ink);font:17px/1.45 system-ui,Arial,sans-serif;background:#f4f7fb}
+header{background:#0b2440;color:white}
+main,header div{width:min(94%,1380px);margin:auto}
+header div,.row,.tabs,footer{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header div{padding:18px 0;font-weight:600} header strong{font-size:22px;letter-spacing:-.7px}header strong span{color:var(--yellow)}
+header small{font-weight:400;color:#d8e6f4}
+h1{font-size:clamp(29px,3.2vw,48px);line-height:1.13;letter-spacing:-.045em;margin:28px 0 19px}
+button,input,select{font:inherit;cursor:pointer;accent-color:var(--blue)}
+select,button{padding:9px 16px;border:1px solid #d5deeb;background:white;color:var(--ink);border-radius:8px}
+button.active,button:hover{background:#154f9e;color:white;border-color:#154f9e}
+.tabs{justify-content:flex-start;gap:8px}
+section{margin-top:20px;display:grid;grid-template-columns:1.85fr 1fr;gap:20px}
+[hidden]{display:none}
+article,aside{background:white;border:1px solid #dae3ef;border-radius:14px;padding:clamp(16px,2vw,32px);min-width:0}
+aside{background:#102e4c;color:white;border:0;display:flex;flex-direction:column;justify-content:space-between}
+article b{color:var(--blue)}h2{font-size:23px;margin:0 0 12px;line-height:1.25;letter-spacing:-.6px}
+p{margin:9px 0 0;color:var(--gray)}
+aside p{color:#d9e7f6}
+aside strong{display:block;color:#ffbf69;font-size:clamp(36px,3vw,52px);line-height:1.25;letter-spacing:-.03em}
+aside .result{border-top:1px solid #ffffff36;margin-top:18px;padding-top:16px}
+aside .row{margin-top:13px;font-size:18px}
+select{max-width:100%}
+svg{display:block;width:100%;margin:12px 0;touch-action:pan-y}
+svg text{font:15px system-ui;fill:#415571}
+input[type=range]{width:100%;margin:12px 0}
+label{display:block;margin:15px 0;font-weight:550}
+label output{color:var(--blue)}
+footer{color:#587087;font-size:14px;padding:15px 0 22px}
+.legend{font-size:15px;margin-top:16px}
+.legend span{font-weight:600;color:#b24b06;margin-left:20px}
+#tip{font-size:16px}
+#base{margin-bottom:20px}
+@media(max-width:850px){section{grid-template-columns:1fr}header small{display:none}.tabs button{padding:8px 10px;font-size:15px}aside{gap:10px}.legend span{margin-left:7px}}
+</style>
+<header><div><strong><span>MSI</span> Solar</strong><small>Vedansh Verdia and Faisal Ullah Khan</small>University of Freiburg</div></header>
+<main>
+<h1>Can weather replace a panel temperature sensor?</h1>
+<div class="tabs"><button class="active" id="hist">Test on measured data</button><button id="wind">Change the wind speed</button></div>
+<section id="historical">
+<article>
+<div class="row"><select aria-label="Validation day" id="day"></select><select id="model" aria-label="Prediction model"></select></div>
+<div class="legend"><b>Measured DC power</b><span id="modelTitle"></span></div>
+<svg id="chart" viewBox="0 0 720 294" role="img" aria-label="Measured and estimated power in watts versus recorded time"></svg>
+<div class="row"><label for="point" style="margin:0">Inspect a reading</label><b id="stamp"></b></div>
+<input id="point" type="range" min="0" step="1">
+<p id="tip"></p>
+</article>
+<aside aria-live="polite">
+<div><h2 id="heading"></h2><p id="description"></p></div>
+<div id="readout"></div>
+<div class="result"><div>RMSE across 8,391 validation samples</div><strong id="score"></strong><p id="daily"></p></div>
+</aside>
+</section>
+<section id="experiment" hidden>
+<article>
+<div class="row" id="base"><h2>Two-stage M3</h2><button id="reset">Reset</button></div>
+<label><span class="row">Irradiance <output id="gout"></output></span><input id="g" type="range" min="110" max="1100" step="10" value="900"></label>
+<label><span class="row">Air temperature <output id="aout"></output></span><input id="a" type="range" min="0" max="39" step="1" value="25"></label>
+<label><span class="row">Wind speed <output id="wout"></output></span><input id="w" type="range" min="0" max="7" step=".1" value="0"></label>
+<div class="tabs"><button id="still">Still air</button><button id="breeze">Set wind to 4 m/s</button></div>
+<p>This model compares each setting with still air. The training range was 0.073–5.876 m/s and −1.12–34.54 °C. Still air is a slight extrapolation.</p>
+</article>
+<aside aria-live="polite"><div><h2>Estimated module temperature</h2><strong id="heat"></strong><p>T = Tₐ + G / (U₀ + U₁w)</p></div>
+<div class="result"><h2>Estimated DC power</h2><strong id="power"></strong><p id="effect"></p></div>
+<div class="result">The fitted temperature coefficient is negative, so a cooler panel delivers more power at the same irradiance.</div></aside>
+</section>
+<footer><span>SUPSI PVLab, IEA PVPS Task 13. One monocrystalline silicon module.</span><span>5-minute samples, source clock. Gaps remain unfilled.</span></footer>
+</main>
+<script>
+const data=__DATA__
+const $=id=>document.getElementById(id)
+const models={M1:['Irradiance only','Use only the sunlight reaching the panel.'],M2:['Measured temperature','Correct for the measured temperature of the back surface.'],M3:['Virtual sensor','Estimate module temperature from irradiance, ambient temperature and wind.'],Joint:['Joint fit','Fit all four coefficients to power without using measured module temperature in the objective.'],IEC:['Laboratory coefficients','Apply M3 with SUPSI laboratory values from the IEC workbook.'],M3b:['Thermal lag','Include thermal inertia and restart at steady state after each gap.']}
+const fmt=(x,n=1)=>Number(x).toFixed(n), clock=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')
+for(const d of Object.keys(data.days))$('day').add(new Option(d,d))
+for(const [id,m] of Object.entries(models))$('model').add(new Option(id+' / '+m[0],id))
+$('day').value='2019-05-15'
+$('model').value='M3'
+const series=()=>data.days[$('day').value]
+function draw(){
+ const list=series(),key=$('model').value,col=6+Object.keys(models).indexOf(key),r=list[+$('point').value]
+ const start=Math.floor(list[0][0]/60)*60,end=Math.max(start+60,Math.ceil(list.at(-1)[0]/60)*60)
+ const X=v=>55+(v-start)/(end-start)*637,Y=v=>252-v*0.57
+ let svg=''
+ for(let i=0;i<=400;i+=100)svg+='<path stroke="#d4dfeb" d="M55 '+Y(i)+'H692"/><text text-anchor="end" x="48" y="'+(Y(i)+5)+'">'+i+'</text>'
+ for(let t=start;t<=end;t+=end-start>360?120:60)svg+='<text x="'+X(t)+'" y="278" text-anchor="middle">'+clock(t)+'</text>'
+ for(let c of [1,col]){
+  const d=list.map((q,i)=>(!i||q[0]-list[i-1][0]>5?'M':'L')+X(q[0])+' '+Y(q[c])).join(' ')
+  const color=c===1?'#1555b0':'#cf5c10'
+  svg+='<path d="'+d+'" stroke="'+color+'" stroke-width="3" fill="none" stroke-dasharray="'+(c===1?'none':'7 5')+'"/>'
+  for(const q of list)svg+='<circle cx="'+X(q[0])+'" cy="'+Y(q[c])+'" r="'+(q===r?5:1.6)+'" fill="'+color+'"/>'
+ }
+ $('chart').innerHTML=svg+'<path stroke="#72869e" stroke-dasharray="4 3" d="M'+X(r[0])+' 18 V252"/><text x="0" y="16">W</text>'
+ $('stamp').textContent=clock(r[0])
+ $('modelTitle').textContent=key+' estimate'
+ $('heading').textContent=models[key][0]
+ $('description').textContent=models[key][1]
+ $('readout').innerHTML=[['Measured power',fmt(r[1])+' W'],['Predicted power',fmt(r[col])+' W'],['Measured − predicted',fmt(r[1]-r[col])+' W']].map(([n,v])=>'<div class="row">'+n+'<b>'+v+'</b></div>').join('')
+ $('score').textContent=fmt(data.errors[key],2)+' W'
+ $('daily').textContent='On this day, '+fmt(Math.sqrt(list.reduce((s,q)=>s+(q[1]-q[col])**2,0)/list.length),2)+' W RMSE across '+list.length+' readings.'
+ $('tip').textContent=fmt(r[2],0)+' W/m² irradiance, '+fmt(r[4])+' °C air, '+fmt(r[5],2)+' m/s wind, '+fmt(r[3])+' °C measured module temperature.'
+ $('chart').onclick=e=>{
+  const box=$('chart').getBoundingClientRect(),t=start+((e.clientX-box.left)*720/box.width-55)/637*(end-start)
+  $('point').value=list.reduce((a,q,i)=>Math.abs(q[0]-t)<Math.abs(list[a][0]-t)?i:a,0);draw()
+ }
+}
+function day(){const list=series(); $('point').max=list.length-1;$('point').value=list.reduce((a,q,i)=>Math.abs(q[0]-720)<Math.abs(list[a][0]-720)?i:a,0);draw()}
+function experiment(){
+ const [p,d,u,v]=data.params.M3,g=+$('g').value,a=+$('a').value,w=+$('w').value
+ const t=a+g/(u+v*w),P=T=>p*g/1000*(1+d*(T-25))
+ $('gout').textContent=g+' W/m²';$('aout').textContent=a+' °C';$('wout').textContent=fmt(w)+' m/s'
+ $('heat').textContent=fmt(t)+' °C';$('power').textContent=fmt(P(t))+' W'
+ $('effect').textContent=w===0?'Still air sets the reference.':fmt(a+g/u-t)+' °C cooler and '+fmt(P(t)-P(a+g/u))+' W more power than in still air.'
+}
+function mode(wind){
+ $('historical').hidden=wind;$('experiment').hidden=!wind
+ $('hist').classList.toggle('active',!wind);$('wind').classList.toggle('active',wind)
+}
+$('hist').onclick=()=>mode(false);$('wind').onclick=()=>mode(true)
+$('day').onchange=day;$('point').oninput=$('model').onchange=draw
+$('still').onclick=()=>{$('w').value=0;experiment()}
+$('breeze').onclick=()=>{$('w').value=4;experiment()}
+$('reset').onclick=()=>{$('g').value=900;$('a').value=25;$('w').value=0;experiment()}
+for(let id of ['a','w','g'])$(id).oninput=experiment
+day();experiment()
+</script></html>

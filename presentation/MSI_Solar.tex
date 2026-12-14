@@ -1,0 +1,150 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,booktabs,amsmath,graphicx}
+\usepackage[scaled=.95]{helvet}
+\usefonttheme{professionalfonts}
+\definecolor{navy}{HTML}{102944}
+\definecolor{blue}{HTML}{1756A7}
+\definecolor{sea}{HTML}{086F63}
+\definecolor{slate}{HTML}{425A74}
+\setbeamercolor{normal text}{fg=navy,bg=white}
+\setbeamercolor{structure}{fg=blue}
+\setbeamerfont{frametitle}{size=\Large,series=\bfseries}
+\setbeamertemplate{navigation symbols}{}
+\setbeamersize{text margin left=8mm,text margin right=8mm}
+\newcommand{\intro}[2]{\vspace*{3mm}{\fontsize{17}{20}\selectfont\bfseries #1\par}\vspace{2mm}{\color{slate}#2\par}}
+\newcommand{\foot}[1]{\vfill{\fontsize{7}{8}\selectfont\color{slate}#1\hfill\insertframenumber\,/\,5\par}\vspace*{1mm}}
+\newcommand{\lab}[1]{{\color{blue}\bfseries #1}}
+\newcommand{\focus}[1]{{\color{sea}\bfseries #1}}
+\newcommand{\Prf}{P_{\mathrm{ref}}}
+\newcommand{\Tc}{\,^{\circ}\mathrm C}
+\graphicspath{{../results/figures/}}
+\hypersetup{pdftitle={Can weather replace a panel temperature sensor?},pdfauthor={Vedansh Verdia and Faisal Ullah Khan}}
+\begin{document}
+\begin{frame}[t]
+\vspace*{3mm}
+{\small\color{blue}\textbf{UNIVERSITY OF FREIBURG}\hfill Modelling and System Identification\par}
+\vspace{4mm}
+{\fontsize{20}{22}\selectfont\bfseries Can weather data replace a\\panel temperature sensor?\par}
+\vspace{2mm}
+{\color{slate}Vedansh Verdia and Faisal Ullah Khan\par}
+\vfill
+\begin{columns}[onlytextwidth,c]
+\begin{column}{.48\textwidth}
+\lab{The prediction task}\par\vspace{1.5mm}
+Estimate maximum DC power for one silicon module every five minutes.\par\vspace{3mm}
+\small
+\textbf{Training}\quad 9,019 readings\\
+July and October 2018, January and April 2019\par\vspace{2mm}
+\textbf{Validation}\quad 8,391 readings\\
+August 2018, February and May 2019
+\end{column}
+\begin{column}{.49\textwidth}
+\includegraphics[width=\linewidth]{seasonal.pdf}
+\end{column}
+\end{columns}
+\vfill
+\centering\focus{Weather inputs}\quad$\longrightarrow$\quad\textbf{Module temperature estimate}\quad$\longrightarrow$\quad\textbf{DC power in W}\par
+\vfill
+\raggedright{\fontsize{7}{8}\selectfont\color{slate}SUPSI PVLab, IEA PVPS Task 13 module validation dataset, July 2018 to June 2019\par}
+\vspace{1mm}
+\end{frame}
+\begin{frame}[t]
+\intro{Three models isolate the role of temperature}{Let $x=G/1000$, with in-plane irradiance $G$ in W/m$^2$ and module power $P$ in W.}
+\vfill
+\renewcommand{\arraystretch}{1.32}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llr@{}}
+\toprule
+\textbf{Model} & \textbf{Power prediction} & \textbf{Parameters}\\
+\midrule
+\lab{M1}\quad Irradiance & $\widehat P=\Prf x$ & 1\\[2mm]
+\lab{M2}\quad Measured $T$ & $\widehat P=\Prf x[1+\delta(T-25)]$ & 2\\[2mm]
+\focus{M3}\quad Virtual sensor & $\widehat P=\Prf x[1+\delta(\widehat T-25)]$ & 4\\
+\bottomrule
+\end{tabular*}
+\vfill
+\begin{columns}[onlytextwidth,c]
+\begin{column}{.41\linewidth}
+\centering\large$\displaystyle\widehat T=A+\frac{G}{U_0+U_1w}$\par
+\end{column}
+\begin{column}{.56\linewidth}
+The Faiman model uses air temperature $A$ in $^{\circ}$C and wind speed $w$ in m/s. Stronger wind cools the panel, raising power when $\delta<0$.
+\end{column}
+\end{columns}
+\foot{MSI project workflow, sections 2.1 and 2.2. Both $T$ and $\widehat T$ use $^{\circ}$C.}
+\end{frame}
+\begin{frame}[t]
+\intro{How the models learn from field data}{We fit all coefficients on four training months and keep the validation months separate.}
+\vfill
+\begin{columns}[onlytextwidth,T]
+\begin{column}{.46\linewidth}
+\lab{Linear least squares for M1 and M2}\par
+\vspace{3mm}
+Each observation supplies one row.
+\[
+ \Phi_{1,k}=[x_k],\qquad \Phi_{2,k}=[x_k,\ x_k(T_k-25)]
+\]
+The columns of $\Phi_2$ identify $\Prf$ and $\Prf\delta$. Their ratio gives $\delta$.\par\vspace{3mm}
+\textbf{SVD check}\quad $\kappa_2(\Phi_2)=43.3$
+\end{column}
+\begin{column}{.49\linewidth}
+\lab{Bounded nonlinear fits for M3}\par
+\vspace{3mm}
+\textbf{Two-stage fit.} Learn $U_0$ and $U_1$ from temperature errors. Keep the M2 electrical coefficients for power prediction.\par\vspace{3mm}
+\textbf{Joint fit.} Learn all four coefficients from power errors alone. This removes measured panel temperature from the fitting objective.
+\end{column}
+\end{columns}
+\vfill
+\focus{Shared objective}\quad $\displaystyle\min_{\theta}\frac{1}{2}\sum_{k=1}^{N}r_k(\theta)^2$\quad
+\begin{minipage}{.48\linewidth}\small
+\raggedright For independent Gaussian errors with equal variance, this maximizes the likelihood.
+\end{minipage}
+\foot{MSI project workflow, phases 2 and 3. The design matrices have dimensions $N\times1$ and $N\times2$, with $N=9{,}019$.}
+\end{frame}
+\begin{frame}[t]
+\intro{The field fit gives a weaker temperature effect}{At $1{,}000$ W/m$^2$, a $1\,^{\circ}$C rise costs 0.369\% of reference power in the field fit and 0.405\% in the lab.}
+\vfill
+\begin{columns}[onlytextwidth,c]
+\begin{column}{.56\linewidth}
+\small
+\renewcommand{\arraystretch}{1.52}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrr@{}}
+\toprule
+\textbf{Parameter} & \textbf{Two-stage M3} & \textbf{Lab}\\
+\midrule
+$\Prf$ (W) & $283.35\pm1.26$ & 285.69\\
+$\delta$ (\%/$^{\circ}$C) & $-0.369\pm0.019$ & $-0.405$\\
+$U_0$ (W/(m$^2$ K)) & $27.59\pm0.18$ & 29.84\\
+$U_1$ (W s/(m$^3$ K)) & $4.30\pm0.16$ & 3.44\\
+\bottomrule
+\end{tabular*}
+\par\vspace{2mm}
+The margins give approximate 95\% intervals for each parameter separately.
+\end{column}
+\begin{column}{.405\linewidth}
+\centering\includegraphics[width=\linewidth]{thermal_ellipse.pdf}
+\par{\small Joint 95\% region for $U_0$ and $U_1$}
+\end{column}
+\end{columns}
+\vfill
+\focus{The slope of the ellipse shows a trade-off.} A higher baseline heat loss can compensate for a smaller wind coefficient.
+\foot{SUPSI PVLab, IEC 61853 characterization and training measurements. Correlated errors can make the local intervals too narrow.}
+\end{frame}
+\begin{frame}[t]
+\intro{M3 reduced power RMSE by 0.54 W versus M2}{M3 lowered power RMSE in each validation month. Its temperature RMSE was $2.68\Tc$.}
+\vfill
+\begin{columns}[onlytextwidth,c]
+\begin{column}{.51\linewidth}
+\lab{Power prediction on 87 days}\par\vspace{2mm}
+\includegraphics[width=\linewidth]{errors.pdf}
+\end{column}
+\begin{column}{.45\linewidth}
+\lab{M3 power residuals}\par\vspace{2mm}
+\includegraphics[width=\linewidth]{acf.pdf}
+\end{column}
+\end{columns}
+\vfill
+\focus{Use two-stage M3 for this module.} The joint fit saved only 0.03 W of power RMSE and raised the temperature error to $4.77\Tc$. Other installations need separate validation.
+\foot{SUPSI PVLab, 8,391 held-out readings. A paired daily bootstrap gives a 95\% interval of 0.44 to 0.63 W for the RMSE reduction.}
+\end{frame}
+\end{document}
